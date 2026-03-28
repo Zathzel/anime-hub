@@ -1,0 +1,52 @@
+/* Import Tailwind dan font Inter untuk teks paragraf */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap');
+@import "tailwindcss";
+
+/* === RESET & BRUTALIST BASE === */
+:root {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #000000;
+  color: #ffffff;
+}
+
+/* Setup Tipografi Brutalist 
+  Menggunakan Fonseca sebagai prioritas utama untuk heading dan elemen abstrak.
+  (Pastikan font Fonseca sudah terinstal di sistemmu agar langsung terbaca).
+*/
+h1, h2, h3, .typography-outfit {
+  font-family: 'Fonseca', 'Inter', sans-serif;
+}
+
+/* === UTILITIES ABSTRAK === */
+/* Utility untuk Teks Vertikal - Teks dibaca dari bawah ke atas */
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+}
+
+/* === CSS ANIMASI VUE (Brutalist style) === */
+/* Animasi Fade kasar/patah-patah untuk backdrop hitam */
+.brutalist-fade-enter-active, .brutalist-fade-leave-active { 
+  transition: opacity 0.2s steps(4); 
+}
+.brutalist-fade-enter-from, .brutalist-fade-leave-to { 
+  opacity: 0; 
+}
+
+/* Animasi Slide Kaku untuk kotak modal */
+.brutalist-slide-enter-active, .brutalist-slide-leave-active { 
+  transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1); 
+}
+.brutalist-slide-enter-from, .brutalist-slide-leave-to { 
+  opacity: 0; 
+  transform: translateY(30px); 
+}
