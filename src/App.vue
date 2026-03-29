@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 
 interface Anime {
+  favorites: any;
   mal_id: number;
   title: string;
   images: { webp: { image_url: string; large_image_url: string; } };
@@ -12,6 +13,9 @@ interface Anime {
   status: string;
   episodes: number;
   genres: { name: string }[];
+  popularity?: number;
+  members?: number;
+  rank?: number;
 }
 
 interface GenreStats {
@@ -32,8 +36,7 @@ const searchQuery = ref<string>('')
 const isModalOpen = ref<boolean>(false)
 const selectedAnime = ref<Anime | null>(null)
 
-// --- STATE FILTER & SORT DIPERBARUI ---
-const filterGenre = ref<string>('') // State baru untuk Kategori/Genre
+const filterGenre = ref<string>('')
 const filterType = ref<string>('')
 const filterStatus = ref<string>('')
 const orderBy = ref<string>('')
@@ -91,7 +94,6 @@ const playSound = (type: 'hover' | 'click' | 'power' | 'typing') => {
   const gain = audioCtx.createGain()
   osc.connect(gain)
   gain.connect(audioCtx.destination)
-
   const now = audioCtx.currentTime
 
   if (type === 'hover') {
@@ -133,6 +135,39 @@ const handleInteraction = (action: Function, soundType: 'click' | 'power' = 'cli
   action()
 }
 
+// === FITUR 1: THE MATRIX DECRYPT EFFECT ===
+// State untuk menyimpan teks yang sedang "didekripsi" pada setiap ID anime
+const decryptedTitles = ref<{ [key: number]: string }>({})
+
+// Fungsi untuk memulai animasi cipher/decrypt pada teks
+const startDecryptEffect = (animeId: number, originalTitle: string) => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%&*<>'
+  let iteration = 0
+  const maxIterations = 15 // Berapa kali teks mengacak sebelum benar
+  
+  const interval = setInterval(() => {
+    decryptedTitles.value[animeId] = originalTitle
+      .split('')
+      .map((char, index) => {
+        // Jika belum saatnya huruf ini "benar", berikan huruf acak
+        if (index < iteration) {
+          return originalTitle[index]
+        }
+        return chars[Math.floor(Math.random() * chars.length)]
+      })
+      .join('')
+    
+    // Setiap beberapa langkah, biarkan satu huruf lagi "benar"
+    if (iteration >= originalTitle.length) {
+      clearInterval(interval)
+      decryptedTitles.value[animeId] = originalTitle // Pastikan teks kembali sempurna
+    }
+    
+    iteration += 1 / 2 // Kecepatan efek decrypt
+  }, 30)
+}
+// ==========================================
+
 const isCommandPaletteOpen = ref<boolean>(false)
 const commandInput = ref<string>('')
 const commandInputRef = ref<HTMLInputElement | null>(null)
@@ -173,11 +208,8 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
   }
 }
 
-// === FUNGSI FETCH DIPERBARUI UNTUK GENRE ===
 const fetchAnime = async (query: string = '', page: number = 1) => {
   isLoading.value = true
-  
-  // Masukkan filterGenre ke dalam validasi hasFilters
   const hasFilters = query || filterType.value || filterStatus.value || orderBy.value || filterGenre.value
   addLog(hasFilters 
     ? `[EXEC_QUERY] Q:"${query}" GEN:"${filterGenre.value||'ALL'}" TYP:"${filterType.value||'ALL'}" SRT:"${orderBy.value||'DEF'}" PG:${page}` 
@@ -191,7 +223,7 @@ const fetchAnime = async (query: string = '', page: number = 1) => {
     } else {
       const params = new URLSearchParams({ page: page.toString(), sfw: 'true' })
       if (query) params.append('q', query)
-      if (filterGenre.value) params.append('genres', filterGenre.value) // Tambahan parameter genre
+      if (filterGenre.value) params.append('genres', filterGenre.value)
       if (filterType.value) params.append('type', filterType.value)
       if (filterStatus.value) params.append('status', filterStatus.value)
       if (orderBy.value) {
@@ -204,6 +236,12 @@ const fetchAnime = async (query: string = '', page: number = 1) => {
     const response = await fetch(url)
     const result = await response.json()
     animes.value = result.data.slice(0, 16)
+    
+    // Picu efek Decrypt pada semua judul yang baru di-fetch
+    animes.value.forEach(anime => {
+      startDecryptEffect(anime.mal_id, anime.title)
+    })
+
     currentPage.value = result.pagination?.current_page || 1
     lastPage.value = result.pagination?.last_visible_page || 1
     hasNextPage.value = result.pagination?.has_next_page || false
@@ -222,7 +260,7 @@ const applyFilters = () => {
 
 const resetFilters = () => {
   searchQuery.value = ''
-  filterGenre.value = '' // Reset genre
+  filterGenre.value = ''
   filterType.value = ''
   filterStatus.value = ''
   orderBy.value = ''
@@ -281,6 +319,30 @@ const prevPage = () => {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }
 }
+
+// === FITUR 3: SVG RADAR CHART LOGIC ===
+// Fungsi matematika untuk menghitung koordinat titik (x, y) dari nilai radar
+const getRadarCoordinates = (anime: Anime) => {
+  // Nilai dummy (karena API Jikan max score 10, kita normalisasi ke 100)
+  const stats = [
+    (anime.score || 0) * 10, // Score -> 100 max
+    anime.popularity ? Math.min(100, Math.max(20, 100 - (anime.popularity / 100))) : 50, // Kebalikan dari ranking
+    anime.members ? Math.min(100, (anime.members / 1000000) * 100) : 40, // Base on popularity
+    anime.episodes ? Math.min(100, (anime.episodes / 100) * 100) : 30, // Max 100 eps as benchmark
+    (anime.favorites ? Math.min(100, (anime.favorites / 50000) * 100) : (anime.score || 5) * 8) // Asumsi favorit
+  ]
+
+  const size = 150 // Ukuran radius SVG
+  const center = size / 2
+
+  // Menghitung koordinat sudut dari setiap nilai di jaring laba-laba (Pentagon = 5 sisi)
+  return stats.map((val, i) => {
+    const angle = (Math.PI * 2 * i) / stats.length - Math.PI / 2
+    const radius = (val / 100) * (size / 2.5) // Skala ke dalam box
+    return `${center + radius * Math.cos(angle)},${center + radius * Math.sin(angle)}`
+  }).join(' ')
+}
+// ======================================
 
 const openModal = (anime: Anime) => {
   selectedAnime.value = anime
@@ -408,14 +470,20 @@ onUnmounted(() => {
 
         <div v-else>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
-            <div v-for="anime in animes" :key="anime.mal_id" @mouseenter="playSound('hover')" class="bg-black border-b border-r border-neutral-800 hover:border-neutral-500 transition-all duration-300 group flex flex-col relative">
+            <div 
+              v-for="anime in animes" :key="anime.mal_id" 
+              @mouseenter="playSound('hover'); startDecryptEffect(anime.mal_id, anime.title)" 
+              class="bg-black border-b border-r border-neutral-800 hover:border-neutral-500 transition-all duration-300 group flex flex-col relative"
+            >
               <div class="relative w-full aspect-square overflow-hidden bg-neutral-900 border-b border-neutral-800">
                 <img :src="anime.images.webp.image_url" :alt="anime.title" class="w-full h-full object-cover filter grayscale group-hover:grayscale-0 group-hover:scale-105 transition-all duration-700">
                 <div class="absolute top-0 right-0 bg-white text-black writing-vertical text-[9px] font-bold px-2 py-4 tracking-widest">SCORE // {{ anime.score || 'N/A' }}</div>
               </div>
               <div class="p-6 flex flex-col grow">
                 <div class="mb-4">
-                  <h2 class="typography-outfit text-xl font-bold leading-tight line-clamp-2 text-white group-hover:text-white transition-colors" :title="anime.title">{{ anime.title }}</h2>
+                  <h2 class="typography-outfit text-xl font-bold leading-tight line-clamp-2 text-white group-hover:text-green-400 transition-colors">
+                    {{ decryptedTitles[anime.mal_id] || anime.title }}
+                  </h2>
                   <span class="typography-outfit text-xs text-neutral-500 font-light uppercase tracking-widest mt-1.5 block">{{ anime.year || 'N/A' }} // {{ anime.type || 'N/A' }}</span>
                 </div>
                 <button @click="handleInteraction(() => openModal(anime))" class="mt-auto w-full py-2.5 border border-neutral-700 hover:border-white text-white hover:bg-white hover:text-black text-xs font-semibold rounded-none transition-all duration-300 uppercase tracking-wider">Request Detail</button>
@@ -505,9 +573,30 @@ onUnmounted(() => {
             </button>
             <div class="grow overflow-y-auto">
               <div class="grid grid-cols-1 md:grid-cols-[320px,1fr] gap-0">
-                <div class="p-8 border-b md:border-b-0 md:border-r border-neutral-700 bg-neutral-950">
+                <div class="p-8 border-b md:border-b-0 md:border-r border-neutral-700 bg-neutral-950 flex flex-col items-center">
                   <img :src="selectedAnime.images.webp.large_image_url" :alt="selectedAnime.title" class="w-full rounded-none shadow-none border border-neutral-700 mb-8 object-cover aspect-[3/4]">
-                  <div class="space-y-4 text-xs font-mono text-neutral-500 tracking-wide">
+                  
+                  <div class="w-full mb-6 border border-neutral-800 bg-black p-4 relative group">
+                    <span class="absolute top-2 left-2 text-[8px] font-mono text-neutral-600 tracking-widest">DATA_METRICS</span>
+                    <svg viewBox="0 0 150 150" class="w-full h-auto mt-4 drop-shadow-[0_0_5px_rgba(0,255,0,0.4)] group-hover:scale-105 transition-transform duration-500">
+                      <polygon points="75,25 122.5,60 104,115 46,115 27.5,60" fill="none" stroke="#222" stroke-width="1" />
+                      <polygon points="75,40 108,65 95,103 55,103 42,65" fill="none" stroke="#333" stroke-width="1" />
+                      <line x1="75" y1="75" x2="75" y2="25" stroke="#333" stroke-width="1" />
+                      <line x1="75" y1="75" x2="122.5" y2="60" stroke="#333" stroke-width="1" />
+                      <line x1="75" y1="75" x2="104" y2="115" stroke="#333" stroke-width="1" />
+                      <line x1="75" y1="75" x2="46" y2="115" stroke="#333" stroke-width="1" />
+                      <line x1="75" y1="75" x2="27.5" y2="60" stroke="#333" stroke-width="1" />
+                      
+                      <polygon 
+                        :points="getRadarCoordinates(selectedAnime)" 
+                        fill="rgba(0, 255, 0, 0.2)" 
+                        stroke="#0f0" 
+                        stroke-width="1.5" 
+                      />
+                    </svg>
+                  </div>
+
+                  <div class="w-full space-y-4 text-xs font-mono text-neutral-500 tracking-wide">
                     <div class="flex justify-between border-b border-neutral-800 pb-2"><span class="uppercase">SCORE</span><span class="font-bold text-white">⭐ {{ selectedAnime.score || 'N/A' }} / 10</span></div>
                     <div class="flex justify-between border-b border-neutral-800 pb-2"><span class="uppercase">TYPE</span><span class="font-semibold text-gray-200">{{ selectedAnime.type }}</span></div>
                     <div class="flex justify-between border-b border-neutral-800 pb-2"><span class="uppercase">EPISODES</span><span class="font-semibold text-gray-200">{{ selectedAnime.episodes || '?' }}</span></div>
