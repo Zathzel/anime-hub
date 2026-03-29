@@ -143,12 +143,11 @@ const decryptedTitles = ref<{ [key: number]: string }>({})
 const startDecryptEffect = (animeId: number, originalTitle: string) => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%&*<>'
   let iteration = 0
-  const maxIterations = 15 // Berapa kali teks mengacak sebelum benar
   
   const interval = setInterval(() => {
     decryptedTitles.value[animeId] = originalTitle
       .split('')
-      .map((char, index) => {
+      .map((_char, index) => {
         // Jika belum saatnya huruf ini "benar", berikan huruf acak
         if (index < iteration) {
           return originalTitle[index]
